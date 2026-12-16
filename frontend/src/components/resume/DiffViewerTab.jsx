@@ -12,59 +12,27 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
+import DiffHunkText from "@/components/resume/DiffHunkText";
+import { useDiffSelection } from "@/hooks/useDiffSelection";
 import { useDiff } from "@/hooks/useResumes";
 import { cn } from "@/lib/utils";
 
-function HunkText({ hunks, side = "inline" }) {
-  const visible =
-    side === "left"
-      ? hunks.filter((hunk) => !hunk.added)
-      : side === "right"
-        ? hunks.filter((hunk) => !hunk.removed)
-        : hunks;
-
-  return (
-    <div className="whitespace-pre-wrap break-words font-mono text-[11.5px] leading-6">
-      {visible.map((hunk, index) => (
-        <span
-          key={index}
-          className={cn(
-            hunk.added && "rounded bg-success/15 text-success",
-            hunk.removed && "rounded bg-destructive/15 text-destructive line-through decoration-destructive/50",
-          )}
-        >
-          {hunk.value}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 export default function DiffViewerTab({ resumeId, versions = [] }) {
-  const [fromVersionId, setFromVersionId] = React.useState("");
-  const [toVersionId, setToVersionId] = React.useState("");
-  const [mode, setMode] = React.useState("words");
-  const [layout, setLayout] = React.useState("inline");
-
-  React.useEffect(() => {
-    if (!versions.length) return;
-    setToVersionId((current) =>
-      versions.some((version) => version.id === current) ? current : versions[0].id,
-    );
-    setFromVersionId((current) => {
-      if (versions.some((version) => version.id === current)) return current;
-      return versions[1]?.id || versions[0].id;
-    });
-  }, [versions]);
+  const {
+    fromVersionId,
+    setFromVersionId,
+    toVersionId,
+    setToVersionId,
+    mode,
+    setMode,
+    layout,
+    setLayout,
+    swap,
+  } = useDiffSelection(versions);
 
   const diff = useDiff(resumeId, { fromVersionId, toVersionId, mode });
   const canCompare = versions.length > 1 && fromVersionId && toVersionId;
   const hunks = diff.data?.hunks || [];
-
-  const swap = () => {
-    setFromVersionId(toVersionId);
-    setToVersionId(fromVersionId);
-  };
 
   if (versions.length < 2) {
     return (
@@ -214,7 +182,7 @@ export default function DiffViewerTab({ resumeId, versions = [] }) {
                 V{diff.data?.fromVersion?.versionNumber} · removed / unchanged
               </p>
               <div className="max-h-[520px] overflow-auto scrollbar-thin">
-                <HunkText hunks={hunks} side="left" />
+                <DiffHunkText hunks={hunks} side="left" />
               </div>
             </div>
             <div className="bg-card p-4">
@@ -222,13 +190,13 @@ export default function DiffViewerTab({ resumeId, versions = [] }) {
                 V{diff.data?.toVersion?.versionNumber} · added / unchanged
               </p>
               <div className="max-h-[520px] overflow-auto scrollbar-thin">
-                <HunkText hunks={hunks} side="right" />
+                <DiffHunkText hunks={hunks} side="right" />
               </div>
             </div>
           </div>
         ) : (
           <div className="max-h-[560px] overflow-auto rounded-xl border border-border bg-card p-4 scrollbar-thin">
-            <HunkText hunks={hunks} />
+            <DiffHunkText hunks={hunks} />
           </div>
         )}
 

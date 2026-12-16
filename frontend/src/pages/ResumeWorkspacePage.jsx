@@ -1,6 +1,5 @@
 import * as React from "react";
 import {
-  ArrowLeft,
   BarChart3,
   CalendarDays,
   ChevronRight,
@@ -23,16 +22,6 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input, Label } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/progress";
 import AtsScoreCard from "@/components/analysis/AtsScoreCard";
 import BulletRewritesPanel from "@/components/analysis/BulletRewritesPanel";
 import DimensionBreakdown from "@/components/analysis/DimensionBreakdown";
@@ -43,6 +32,13 @@ import DiffViewerTab from "@/components/resume/DiffViewerTab";
 import ExportPdfButton from "@/components/resume/ExportPdfButton";
 import StructuredResumeView from "@/components/resume/StructuredResumeView";
 import VersionSelector from "@/components/resume/VersionSelector";
+import VersionSidebar from "@/components/resume/VersionSidebar";
+import { AnalyzeVersionDialog, DeleteResumeDialog } from "@/components/resume/WorkspaceDialogs";
+import {
+  AnalysisEmptyState,
+  RewritesEmptyState,
+  WorkspaceSkeleton,
+} from "@/components/resume/WorkspaceStates";
 import { useAuth } from "@/hooks/useAuth";
 import {
   useAnalyzeResume,
@@ -59,90 +55,6 @@ const tabs = [
   { id: "resume", label: "Resume", icon: FileText },
   { id: "diff", label: "Diff", icon: GitCompareArrows },
 ];
-
-const roleSuggestions = [
-  "Senior Frontend Engineer",
-  "Full-Stack Engineer",
-  "Product Manager",
-  "Data Engineer",
-];
-
-function WorkspaceSkeleton() {
-  return (
-    <div className="space-y-5">
-      <Skeleton className="h-4 w-48" />
-      <div className="space-y-3">
-        <Skeleton className="h-8 w-72" />
-        <Skeleton className="h-4 w-96" />
-      </div>
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_312px]">
-        <div className="space-y-4">
-          <Skeleton className="h-10 w-full max-w-md rounded-xl" />
-          <Skeleton className="h-[220px] rounded-2xl" />
-          <Skeleton className="h-[280px] rounded-2xl" />
-        </div>
-        <Skeleton className="h-[400px] rounded-2xl" />
-      </div>
-    </div>
-  );
-}
-
-function AnalysisEmptyState({ onAnalyze }) {
-  return (
-    <Card className="relative overflow-hidden">
-      <div className="hero-glow absolute inset-0 -z-10 opacity-70" />
-      <div className="dot-pattern absolute inset-0 -z-10 opacity-20" />
-      <div className="p-7 sm:p-10">
-        <span className="grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-glow">
-          <Sparkles className="size-6" />
-        </span>
-        <h2 className="mt-5 font-display text-2xl font-semibold tracking-tight">
-          This version has not been roasted yet.
-        </h2>
-        <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
-          Set the role you are targeting. Gemini 2.5 Flash will score this exact version, list five
-          issues, five strengths, keyword gaps and 10–15 truthful bullet rewrites.
-        </p>
-        <div className="mt-5 flex flex-wrap gap-2 text-[11px] text-muted-foreground">
-          {["Score out of 100", "Evidence for every issue", "Rewrites you approve one by one"].map(
-            (item) => (
-              <span
-                key={item}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/70 px-2.5 py-1"
-              >
-                <span className="size-1 rounded-full bg-primary" />
-                {item}
-              </span>
-            ),
-          )}
-        </div>
-        <Button className="mt-6" onClick={onAnalyze}>
-          <Sparkles className="size-4" />
-          Analyze this version
-        </Button>
-      </div>
-    </Card>
-  );
-}
-
-function RewritesEmptyState({ onAnalyze }) {
-  return (
-    <Card className="grid min-h-[300px] place-items-center p-8 text-center">
-      <div className="max-w-sm">
-        <Wand2 className="mx-auto size-8 text-muted-foreground/50" />
-        <p className="mt-3 font-display text-lg font-semibold">Rewrites need an analysis</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          Run an ATS analysis first. Gemini will return safe, evidence-based bullet rewrites tied to
-          this version.
-        </p>
-        <Button className="mt-4" size="sm" onClick={onAnalyze}>
-          <Sparkles className="size-3.5" />
-          Analyze this version
-        </Button>
-      </div>
-    </Card>
-  );
-}
 
 export default function ResumeWorkspacePage() {
   const { resumeId } = useParams();
@@ -525,243 +437,38 @@ export default function ResumeWorkspacePage() {
           {tab === "diff" && <DiffViewerTab resumeId={resumeId} versions={versions} />}
         </div>
 
-        <aside className="space-y-4">
-          <Card>
-            <CardHeader className="flex-row items-start justify-between gap-3">
-              <div>
-                <CardTitle>Version history</CardTitle>
-                <CardDescription>Every version is permanent</CardDescription>
-              </div>
-              <Badge variant="neutral">{versions.length}</Badge>
-            </CardHeader>
-            <CardContent className="space-y-1.5">
-              {versions.map((version, index) => {
-                const active = version.id === activeVersion.id;
-                return (
-                  <button
-                    key={version.id}
-                    type="button"
-                    onClick={() => selectVersion(version.id)}
-                    className={cn(
-                      "flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition-all",
-                      active
-                        ? "border-primary/30 bg-primary/5 shadow-[inset_0_0_0_1px_var(--primary)]"
-                        : "border-transparent hover:border-border hover:bg-secondary/40",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg text-[10px] font-bold",
-                        active
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      V{version.versionNumber}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5">
-                        <span className="text-[11.5px] font-semibold">
-                          {version.source === "upload" ? "Uploaded resume" : "AI rewrite"}
-                        </span>
-                        {index === 0 && (
-                          <span className="rounded bg-success/10 px-1 text-[8px] font-bold uppercase text-success">
-                            latest
-                          </span>
-                        )}
-                      </span>
-                      <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] text-muted-foreground">
-                        <span>{relativeTime(version.createdAt)}</span>
-                        {version.source === "ai_rewrite" && (
-                          <>
-                            <span>·</span>
-                            <span>{version.appliedRewriteIds?.length || 0} rewrites</span>
-                          </>
-                        )}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Version facts</CardTitle>
-              <CardDescription>V{activeVersionNumber} details</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-[11px]">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">Created</span>
-                <span className="text-right font-medium">{formatDateTime(activeVersion.createdAt)}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">Source</span>
-                <span className="font-medium">
-                  {activeVersion.source === "upload" ? "Original PDF" : "AI rewrite"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">Parent</span>
-                <span className="font-medium">
-                  {activeMeta?.parentVersionId
-                    ? `Version ${
-                        versions.find((version) => version.id === activeMeta.parentVersionId)
-                          ?.versionNumber || "—"
-                      }`
-                    : "None"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">Analyses on version</span>
-                <span className="font-medium">{data.analysesCount}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">Applied rewrites</span>
-                <span className="font-medium">{activeVersion.appliedRewriteIds?.length || 0}</span>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-primary/20 bg-gradient-to-br from-primary/8 via-card to-chart-3/8">
-            <CardHeader>
-              <CardTitle>Next best step</CardTitle>
-              <CardDescription>
-                {!displayedAnalysis
-                  ? "Score this version against your target role."
-                  : displayedAnalysis.bulletRewrites?.length
-                    ? "Apply the rewrites you trust as a new version."
-                    : "Re-analyze to generate fresh rewrites."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {!displayedAnalysis ? (
-                <Button size="sm" onClick={() => setAnalyzeOpen(true)}>
-                  <Sparkles className="size-3.5" />
-                  Run analysis
-                </Button>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => setTab("rewrites")}>
-                    <Wand2 className="size-3.5" />
-                    Review rewrites
-                  </Button>
-                  <ExportPdfButton
-                    resume={resume}
-                    version={activeVersion}
-                    size="sm"
-                    label="Download"
-                  />
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </aside>
+        <VersionSidebar
+          resume={resume}
+          versions={versions}
+          activeVersion={activeVersion}
+          activeMeta={activeMeta}
+          displayedAnalysis={displayedAnalysis}
+          analysesCount={data.analysesCount}
+          onSelectVersion={selectVersion}
+          onOpenAnalyze={() => setAnalyzeOpen(true)}
+          onTabChange={setTab}
+        />
       </div>
 
-      <Dialog open={analyzeOpen} onOpenChange={setAnalyzeOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Analyze version {activeVersionNumber}</DialogTitle>
-            <DialogDescription>
-              The target role changes what “good” means. Gemini will score keywords, formatting,
-              impact and clarity against this role.
-            </DialogDescription>
-          </DialogHeader>
+      <AnalyzeVersionDialog
+        open={analyzeOpen}
+        onOpenChange={setAnalyzeOpen}
+        activeVersionNumber={activeVersionNumber}
+        resumeTitle={resume.title}
+        targetRole={targetRole}
+        onTargetRoleChange={setTargetRole}
+        onRunAnalysis={runAnalysis}
+        isAnalyzing={isAnalyzing}
+      />
 
-          <div className="space-y-4">
-            <div className="rounded-xl border border-border bg-muted/30 p-3 text-[11px] text-muted-foreground">
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-1.5">
-                  <FileText className="size-3.5" />
-                  {resume.title}
-                </span>
-                <Badge variant="neutral">V{activeVersionNumber}</Badge>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="target-role">Target role</Label>
-              <Input
-                id="target-role"
-                value={targetRole}
-                onChange={(event) => setTargetRole(event.target.value)}
-                placeholder="e.g. Senior Full-Stack Engineer"
-                maxLength={120}
-                autoFocus
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {roleSuggestions.map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => setTargetRole(role)}
-                    className="rounded-full border border-border bg-card px-2.5 py-1 text-[10px] text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
-                  >
-                    {role}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[10px] text-muted-foreground">
-                Leave blank to use your saved default role or a general tech role.
-              </p>
-            </div>
-
-            <div className="flex items-start gap-2 rounded-xl border border-warning/20 bg-warning/5 p-3 text-[11px] leading-relaxed text-muted-foreground">
-              <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
-              Analysis uses an AI rate limit. Re-running replaces the latest score shown for this
-              version, but older analyses stay in the audit trail.
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setAnalyzeOpen(false)} disabled={isAnalyzing}>
-              Cancel
-            </Button>
-            <Button onClick={runAnalysis} disabled={isAnalyzing}>
-              {isAnalyzing ? (
-                <LoaderCircle className="size-4 animate-spin" />
-              ) : (
-                <Sparkles className="size-4" />
-              )}
-              {isAnalyzing ? "Analyzing…" : "Run ATS analysis"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete this resume?</DialogTitle>
-            <DialogDescription>
-              “{resume.title}” and all {versions.length} versions, analyses and diffs will be
-              permanently removed. This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-[11px] text-destructive">
-            Export any version you want to keep before deleting.
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>
-              Keep resume
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDelete}
-              disabled={deleteResume.isPending}
-            >
-              {deleteResume.isPending ? (
-                <LoaderCircle className="size-4 animate-spin" />
-              ) : (
-                <Trash2 className="size-4" />
-              )}
-              {deleteResume.isPending ? "Deleting…" : "Delete forever"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteResumeDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        resumeTitle={resume.title}
+        versionCount={versions.length}
+        onDelete={handleDelete}
+        isDeleting={deleteResume.isPending}
+      />
     </div>
   );
 }
