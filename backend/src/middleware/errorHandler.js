@@ -9,7 +9,7 @@ export function notFound(req, _res, next) {
 }
 
 export function errorHandler(error, _req, res, _next) {
-  let statusCode = error.statusCode || 500;
+  let statusCode = Number(error.statusCode || error.status) || 500;
   let message = error.message || "Something went wrong.";
   let details = error.details;
 
@@ -25,6 +25,12 @@ export function errorHandler(error, _req, res, _next) {
       statusCode = 400;
       message = `Upload error: ${error.message}`;
     }
+  } else if (error.type === "entity.parse.failed") {
+    statusCode = 400;
+    message = "The request body contains invalid JSON.";
+  } else if (error.type === "entity.too.large" || statusCode === 413) {
+    statusCode = 413;
+    message = "The request body is too large.";
   } else if (error.name === "ValidationError" && error.errors) {
     statusCode = 400;
     message = "Some of the provided data is invalid.";
@@ -42,9 +48,16 @@ export function errorHandler(error, _req, res, _next) {
       field === "email"
         ? "An account with this email already exists."
         : `A duplicate value already exists for ${field}.`;
-  } else if (error.type === "entity.parse.failed") {
-    statusCode = 400;
-    message = "The request body contains invalid JSON.";
+  }
+
+  if (!Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599) {
+    statusCode = 500;
+  }
+
+  // Never expose internal error text or details for unexpected server errors.
+  if (statusCode >= 500 && !error.isOperational) {
+    message = "Something went wrong. Please try again later.";
+    details = undefined;
   }
 
   if (statusCode >= 500) {

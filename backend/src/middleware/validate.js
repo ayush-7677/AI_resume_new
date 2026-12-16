@@ -2,7 +2,11 @@ import { ZodError } from "zod";
 import { AppError } from "../utils/AppError.js";
 
 export const validate = (schema, source = "body") => (req, _res, next) => {
-  const result = schema.safeParse(req[source]);
+  // Multipart requests with no text fields leave req.body undefined; treat it
+  // as an empty object so optional-body schemas validate cleanly and handlers
+  // can return their domain-specific 400 message.
+  const input = req[source] ?? (source === "body" ? {} : undefined);
+  const result = schema.safeParse(input);
 
   if (!result.success) {
     const errors = result.error.issues.map((issue) => ({

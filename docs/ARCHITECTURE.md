@@ -129,7 +129,8 @@ collisions are retried up to 4 times against the unique index.
 | 9 | Reverse proxy | Express `trust proxy` is not configured, so behind a proxy `req.ip` may be the proxy address and rate limits on unauthenticated auth routes could be shared across users. | Low / deployment |
 | 10 | Dead cache write | `useAnalyzeResume` writes `["analyses", "latest", versionId]` but no query reads that key; invalidation still refreshes the workspace. Harmless, but misleading. | Low |
 | 11 | Profile/password race | `PATCH /api/auth/password` assumes `findById(...).select("+passwordHash")` returns a user; deletion between `protect` and the query would throw a TypeError (500) instead of 401. | Low |
-| 12 | Non-goals confirmed | `POST /api/analyses` validates that the version belongs to the resume; ownership filters exist on every resume/version/analysis query; scanned image-only PDFs already fail with a clear `422` from `pdf.service.js`. | — |
+| 12 | AI rewrite count | `AtsAnalysisSchema` required `min(10)` bullet rewrites, but a resume with fewer than 10 existing bullets cannot supply 10 distinct valid rewrites, forcing avoidable retries/502s. Relaxed to `max(15)` with prompt guidance (follow-up fix landed in Activity 2). | Medium |
+| 13 | Non-goals confirmed | `POST /api/analyses` validates that the version belongs to the resume; ownership filters exist on every resume/version/analysis query; scanned image-only PDFs already fail with a clear `422` from `pdf.service.js`. | — |
 
 ### Existing protections that are working as designed
 

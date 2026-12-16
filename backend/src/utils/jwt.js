@@ -23,9 +23,14 @@ export function verifyToken(token) {
 }
 
 export function setAuthCookie(res, token) {
+  const decoded = jwt.decode(token);
+  const maxAge =
+    decoded?.exp && decoded.exp * 1000 > Date.now()
+      ? decoded.exp * 1000 - Date.now()
+      : SEVEN_DAYS_MS;
   res.cookie("token", token, {
     ...cookieOptions(),
-    maxAge: SEVEN_DAYS_MS,
+    maxAge,
   });
 }
 

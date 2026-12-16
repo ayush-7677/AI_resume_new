@@ -128,7 +128,8 @@ export const AtsAnalysisSchema = z.object({
         rationale: z.string(),
       }),
     )
-    .min(10)
+    // Real resumes can have fewer than 10 bullets; the prompt asks for 10-15
+    // when enough exist, and normalizeAnalysis supplements missing ones.
     .max(15),
 });
 
@@ -150,7 +151,7 @@ export const profileSchema = z.object({
 
 export const passwordSchema = z
   .object({
-    currentPassword: z.string().min(1),
+    currentPassword: z.string().min(1).max(72),
     newPassword: z.string().min(8).max(72),
   })
   .refine((value) => value.currentPassword !== value.newPassword, {
@@ -172,7 +173,7 @@ export const createVersionSchema = z
   .object({
     baseVersionId: objectId,
     analysisId: objectId,
-    selectedRewriteIds: z.array(z.string()).optional(),
+    selectedRewriteIds: z.array(z.string().trim().min(1).max(120)).max(15).optional(),
     applyAll: z.boolean().optional(),
   })
   .refine(

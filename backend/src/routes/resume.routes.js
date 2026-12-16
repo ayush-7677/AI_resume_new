@@ -42,17 +42,19 @@ router.post(
     const rawText = await extractTextFromPdf(req.file.buffer);
     const structuredData = await parseResumeWithGemini(rawText);
 
-    const fallbackTitle = req.file.originalname.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ");
+    const fallbackTitle = String(req.file.originalname || "")
+      .replace(/\.pdf$/i, "")
+      .replace(/[_-]+/g, " ")
+      .trim();
     const title = (
-      req.body.title ||
-      structuredData.basics?.name ||
+      req.body.title?.trim() ||
+      structuredData.basics?.name?.trim() ||
       fallbackTitle ||
       "Untitled resume"
-    )
-      .trim()
-      .slice(0, 160);
+    ).slice(0, 160);
 
     let resume;
+    let version;
     try {
       resume = await Resume.create({
         userId: req.user._id,
@@ -61,7 +63,7 @@ router.post(
         latestVersionNumber: 1,
       });
 
-      const version = await ResumeVersion.create({
+      version = await ResumeVersion.create({
         resumeId: resume._id,
         userId: req.user._id,
         versionNumber: 1,
@@ -76,9 +78,12 @@ router.post(
 
       res.status(201).json({ resume, version });
     } catch (error) {
-      if (resume?._id) {
-        await Resume.deleteOne({ _id: resume._id }).catch(() => {});
-      }
+      await Promise.allSettled(
+        [
+          version?._id ? ResumeVersion.deleteOne({ _id: version._id }) : null,
+          resume?._id ? Resume.deleteOne({ _id: resume._id }) : null,
+        ].filter(Boolean),
+      );
       throw error;
     }
   }),

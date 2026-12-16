@@ -84,6 +84,8 @@ router.patch(
   validate(passwordSchema),
   asyncHandler(async (req, res) => {
     const user = await User.findById(req.user._id).select("+passwordHash");
+    if (!user) throw new AppError("Not authenticated. Please log in to continue.", 401);
+
     const valid = await user.comparePassword(req.body.currentPassword);
     if (!valid) {
       throw new AppError("Current password is incorrect.", 400);

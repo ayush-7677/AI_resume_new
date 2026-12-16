@@ -5,6 +5,21 @@ import { AtsAnalysisSchema, StructuredResumeSchema } from "../utils/schemas.js";
 import zodToJsonSchema from "zod-to-json-schema";
 
 const MAX_RESUME_CHARS = 45_000;
+const AI_REQUEST_TIMEOUT_MS = 45_000;
+
+function statusOf(error) {
+  const value = Number(error?.status ?? error?.code);
+  return Number.isFinite(value) ? value : null;
+}
+
+function isTimeoutError(error) {
+  return (
+    error?.name === "TimeoutError" ||
+    error?.name === "AbortError" ||
+    statusOf(error) === 504 ||
+    /timeout|timed out|aborted/i.test(String(error?.message || ""))
+  );
+}
 
 function toGeminiSchema(schema) {
   const jsonSchema = zodToJsonSchema(schema, {
@@ -57,6 +72,7 @@ async function generateStructured({ schema, prompt, label }) {
           responseSchema,
           temperature: 0.1,
           maxOutputTokens: 16_384,
+          abortSignal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
         },
       });
 
@@ -65,11 +81,32 @@ async function generateStructured({ schema, prompt, label }) {
     } catch (error) {
       lastError = error;
       console.warn(`[gemini] ${label} attempt ${attempt + 1} failed: ${error.message}`);
+
+      const status = statusOf(error);
+      const shouldNotRetry =
+        isTimeoutError(error) || status === 429 || status === 401 || status === 403;
+      if (shouldNotRetry) break;
     }
   }
 
-  if (lastError?.status === 429 || lastError?.code === 429) {
+  if (isTimeoutError(lastError)) {
+    throw new AppError(
+      "The AI service timed out. Please try again in a moment.",
+      502,
+      env.NODE_ENV === "development" ? lastError?.message : undefined,
+    );
+  }
+
+  const status = statusOf(lastError);
+  if (status === 429) {
     throw new AppError("Gemini is rate limited right now. Please retry in a minute.", 503);
+  }
+
+  if (status === 401 || status === 403) {
+    throw new AppError(
+      "The AI service is not configured correctly. Please try again later.",
+      502,
+    );
   }
 
   throw new AppError(
@@ -139,7 +176,7 @@ Hard requirements:
 - Exactly 5 issues, ordered high to low severity. Each issue must contain a concrete fix.
 - Exactly 5 strengths, each with evidence quoted or closely paraphrased from the resume.
 - keywords.present and keywords.missing must be relevant to the target role.
-- Provide 10 to 15 bullet rewrites. Only rewrite bullets that exist in experience or projects.
+- Provide 10 to 15 bullet rewrites when the resume has that many bullets; never reference a bullet that does not exist. Only rewrite bullets that exist in experience or projects.
 - entryIndex and bulletIndex are zero-based and must point to a real bullet in the supplied JSON.
 - "original" MUST exactly match the source bullet. "rewritten" must be ATS-friendly, truthful, concise, and use strong action language. Do not invent metrics or facts.
 - Do not provide generic advice. Be direct and useful.

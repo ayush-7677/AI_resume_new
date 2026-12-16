@@ -6,11 +6,28 @@ export async function extractTextFromPdf(buffer) {
     throw new AppError("The uploaded PDF is empty.", 422);
   }
 
+  const source = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  // PDF files begin with a "%PDF-" signature (it may be preceded by a few
+  // bytes of whitespace/BOM, so inspect the first 1 KB rather than offsets 0-4).
+  const header = source.subarray(0, 1024).toString("latin1");
+  if (!header.includes("%PDF-")) {
+    throw new AppError(
+      "That file does not look like a valid PDF. Please upload a text-based .pdf resume.",
+      400,
+    );
+  }
+
+  // pdf-parse bundles a legacy pdf.js build that can misread Node `Buffer`
+  // views (Multer returns pool-backed Buffers). Hand it a standalone
+  // Uint8Array copy instead: same bytes, exact ArrayBuffer, no pooled offset.
+  const pdfBytes = Uint8Array.from(source);
+
   let text = "";
   try {
-    const result = await pdfParse(buffer);
+    const result = await pdfParse(pdfBytes);
     text = result.text || "";
-  } catch {
+  } catch (error) {
+    console.warn(`[pdf] extraction failed: ${error?.message || "unknown error"}`);
     throw new AppError(
       "We could not read this PDF. It may be corrupted or password protected.",
       422,
