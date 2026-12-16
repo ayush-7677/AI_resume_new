@@ -41,7 +41,7 @@ AI_resume_checker/
 │   └── src/
 │       ├── api/         client.js (Axios, withCredentials, 401 event), auth/resumes/analytics api
 │       ├── contexts/    AuthContext.jsx, ThemeContext.jsx
-│       ├── hooks/       useAuth.js, useResumes.js, useAnalytics.js, useCommandPalette.js
+│       ├── hooks/       useAuth.js, useResumes.js, useAnalytics.js, useDiffSelection.js, useCommandPalette.js
 │       ├── components/  ui, layout, landing, dashboard, resume, analysis, insights, pdf
 │       ├── pages/       Landing, Login, Register, Dashboard, ResumeWorkspace, Insights,
 │       │                Versions, History, Profile
@@ -88,7 +88,7 @@ All async handlers are wrapped in `asyncHandler`; thrown `AppError`s and
 - **User** — name, unique lowercase email, `passwordHash` (`select: false`), `targetRoleDefault`.
 - **Resume** — owner, title (≤160), original file name, `latestVersionNumber`, `latestVersionId`, `latestScore`.
 - **ResumeVersion** — `resumeId`, `userId`, monotonic `versionNumber` (unique per resume), `parentVersionId`, `source` (`upload` | `ai_rewrite`), `appliedRewriteIds`, full `rawText` and `structuredData` snapshot.
-- **Analysis** — belongs to exactly one `versionId` and `resumeId`; dimensions 0–25 each, 5 issues, 5 strengths, keywords, 10–15 bullet rewrites.
+- **Analysis** — belongs to exactly one `versionId` and `resumeId`; dimensions 0–25 each, 5 issues, 5 strengths, keywords, bullet rewrites (up to 15; 10–15 requested when the resume has enough bullets).
 
 `version.service.js` deep-clones the base version's `structuredData`, replaces
 only the selected bullet indices, deterministically re-renders `rawText`, and
@@ -110,7 +110,7 @@ collisions are retried up to 4 times against the unique index.
 - `AuthContext` bootstraps the session once with `GET /api/auth/me` and owns `user`, `login`, `register`, `logout`, `updateProfile`.
 - `App.jsx` lazily loads protected pages and guards them with `ProtectedRoute` / `PublicOnlyRoute`.
 - Server state is owned by TanStack Query hooks in `hooks/useResumes.js` and `hooks/useAnalytics.js`; query keys are centralized (`resumeKeys`, `analyticsKeys`).
-- `ResumeWorkspacePage` keeps the active version and tab in URL search params (`?versionId=…&tab=…`), so refresh/deep links work. `useResume(resumeId, versionId)` fetches the detail payload; `displayedAnalysis` prefers a freshly returned analysis for the active version, otherwise falls back to `latestAnalysis` from the server.
+- `ResumeWorkspacePage` keeps the active version and tab in URL search params (`?versionId=…&tab=…`), so refresh/deep links work. `useResume(resumeId, versionId)` fetches the detail payload; `displayedAnalysis` prefers a freshly returned analysis for the active version, otherwise falls back to `latestAnalysis` from the server. The workspace composes extracted modules: `components/resume/VersionSidebar.jsx`, `WorkspaceDialogs.jsx`, `WorkspaceStates.jsx`, and `DiffViewerTab.jsx` (backed by `hooks/useDiffSelection.js` and `components/resume/DiffHunkText.jsx`).
 - After upload/analyze/create-version/delete, `invalidateResumeWorld` invalidates `["resumes"]`, `["analyses"]`, `["analytics"]`, and `["history"]`.
 - PDF export dynamically imports `@react-pdf/renderer` and `AtsResumeDocument` inside `ExportPdfButton`, builds a blob client-side, and downloads `<name>_V<version>.pdf`.
 
@@ -131,6 +131,8 @@ collisions are retried up to 4 times against the unique index.
 | 11 | Profile/password race | `PATCH /api/auth/password` assumes `findById(...).select("+passwordHash")` returns a user; deletion between `protect` and the query would throw a TypeError (500) instead of 401. | Low |
 | 12 | AI rewrite count | `AtsAnalysisSchema` required `min(10)` bullet rewrites, but a resume with fewer than 10 existing bullets cannot supply 10 distinct valid rewrites, forcing avoidable retries/502s. Relaxed to `max(15)` with prompt guidance (follow-up fix landed in Activity 2). | Medium |
 | 13 | Non-goals confirmed | `POST /api/analyses` validates that the version belongs to the resume; ownership filters exist on every resume/version/analysis query; scanned image-only PDFs already fail with a clear `422` from `pdf.service.js`. | — |
+
+> **Follow-up status:** Activity 2 hardening addressed rows 1–8, 11, and 12 (title trim/fallback and rollback cleanup, `%PDF-` check plus `Uint8Array` pdf-parse copy, Gemini timeout/no-retry-on-quota and error mapping, JSON error serializer hardening, cookie `maxAge` from token expiry, password `max(72)`, null-user guard, and relaxed rewrite-count schema). Rows 9–10 remain deployment/frontend notes (trust proxy and an unused query cache key).
 
 ### Existing protections that are working as designed
 
